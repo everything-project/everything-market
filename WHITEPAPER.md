@@ -1,174 +1,326 @@
 # The Federated Market
 
-**A commerce architecture for everything.market**
-
-Draft — December 11, 2026
-
----
+Architecture proposal for everything.market
+Draft, December 11, 2026
 
 ## Abstract
 
-Marketplaces today concentrate power: the platform owns the catalog, the checkout, the customer relationship, and the rules — and takes a cut for the privilege. Sellers rent their own storefronts from the company that competes with them, and leaving means losing everything.
+Say you want to clear out a closet. You upload your items, and a free default storefront is already showing them to the market. A vintage-guitar storefront with better SEO lists your guitar too, sells it, and sends 95% to your treasury and 5% to itself, automatically. Nobody operated that sale except you and a storefront you never met.
 
-This paper proposes the opposite arrangement for everything.market. Sellers run autonomous storefronts as *compositions* on the everything.dev runtime — deployable in minutes by an agent, upgradable by the platform, exportable as plain code. A directory at everything.market indexes their items through a shared, typed inventory contract and deep-links out; buyers transact directly with sellers; and the platform's entire role reduces to three things it is uniquely positioned to do: **define the contracts, host the stores, operate the index.**
+That is the shape of everything.market. Your store is yours: the inventory, the checkout, the customer relationships, the treasury, and the code. It runs as a composition on the everything.dev runtime, owned by your account or a multisig Treasury Contract through NEAR Business (`business.near.com`), deployable in minutes by a coding agent, and exportable as plain code whenever you want.
 
-No shared catalog. No seller onboarding. No platform payouts. No mandatory escrow. The market becomes liquid not because one company built it, but because every storefront speaks the same three small contracts — inventory, orders, payment — and anyone, human or agent, can read them.
+Every storefront exposes the same small typed inventory contract, and read together those inventories form an Inventory of Everything: an open supply layer spanning independent stores. The directory at everything.market indexes it, and anyone can build more on top: specialized, high-craft storefronts and vertical marketplaces over other sellers' inventories, with full federated frontend freedom and end-to-end TypeScript safety. Sellers set optional referral and creator royalties in their inventory contract, so distribution becomes a market of its own.
 
----
+The platform's job narrows to three things: defining the core contracts and canonical item schemas, hosting the stores, and running the index. There is no shared catalog, seller onboarding queue, payout pipeline, or escrow. Liquidity comes from independent stores speaking three small, strictly typed contracts (inventory, orders, and payment) and sharing item types that both humans and agents can read and build against.
+
+```mermaid
+flowchart LR
+  Runtime["everything.dev runtime<br/>typed contracts, schema registry,<br/>discovery, hosting"]
+
+  subgraph Supply["Supply"]
+    Stores["Seller storefronts<br/>own their inventory, orders,<br/>and checkout"]
+  end
+
+  subgraph Market["Distribution"]
+    Dir["everything.market directory<br/>+ specialized storefronts<br/>and vertical marketplaces"]
+  end
+
+  Buyer["Buyers & agents"]
+
+  Stores -->|"public typed inventory"| Dir
+  Dir -->|"deep links"| Buyer
+  Buyer -->|"checks out on the seller's store,<br/>pays directly (optional royalty splits)"| Stores
+  Runtime -.-> Stores
+  Runtime -.-> Dir
+```
+
+*Stores own supply. Directories and specialized storefronts compete on distribution. Checkout and funds stay with the seller.*
 
 ## 1. The problem
 
-Multi-vendor marketplaces fail in a predictable way. Before the first transaction, the operator must build seller onboarding, catalog management, checkout, payouts, escrow, dispute resolution, and moderation — because the platform has inserted itself as the party to every sale, it must be responsible for every sale. The result is a years-long build before liquidity, and a permanent regulatory and operational weight (money transmission, merchant vetting, content liability) that grows with success.
+Multi-vendor marketplaces tend to stall before their first real transaction. Because the operator inserts itself as a party to every sale, it has to build seller onboarding, catalog management, checkout, payouts, escrow, dispute handling, and content moderation up front. That means years of engineering before any liquidity shows up, followed by permanent regulatory and operational overhead (money transmission, merchant vetting, content liability) that scales linearly with success.
 
-Sellers feel the other side of the same wall. Closed storefront platforms charge rent on the merchant's own customers, own the merchant's data, decide which features exist, and can change the rules or the price at any time. Developers who want out roll their own stack — Stripe plus a framework plus hosting plus uptime — and re-learn why the platform existed.
+Sellers hit the other side of the same wall. Hosted storefront platforms charge rent on a merchant's own customers, lock up their data, gate which features exist, and change pricing or policies unilaterally. Developers who try to escape end up assembling Stripe, a web framework, hosting, and monitoring by hand, only to rediscover why hosted platforms existed in the first place. Meanwhile, a casual seller who just wants to clear out a few items shouldn't have to become an SEO specialist or UI designer to find a buyer.
 
-What neither model offers: **a store the seller truly owns, that agents can operate, that appears in a shared market the moment it lists, and whose platform cannot hold it hostage.** That is the product proposed here.
+Merchants end up choosing between platform lock-in and rebuilding commodity infrastructure from scratch. Neither option gives them a store they own, can hand to a coding or shopping agent with full type safety, can customize down to every UI module, and can expose to an entire network of specialized storefronts and marketplaces right away.
 
-## 2. The idea: stores are compositions; the market is a reader
+## 2. Stores are compositions, the market is a reader
 
-On the everything.dev runtime, an application is a *composition* — a small authored document that names published units (plugins) and how they mount. A storefront is one composition. The market directory is another. They differ only in what they read and render:
+On the everything.dev runtime, an application is a composition: a small authored document declaring which published units (plugins) to include and how they mount. Storefronts, vertical marketplaces, and the main directory are all compositions on the same runtime, differing only in which units and inventories they compose and render.
 
-- A **storefront** composes the commerce kernel — inventory, orders, a payment adapter — plus its own theme and content. It serves buyers at its own domain (`yourstore.everything.market`, or the seller's own). It is the merchant of record. It owns its inventory, its orders, its checkout, and its customer data.
-- **The directory** composes an aggregator that reads storefronts. It indexes items through each store's public, typed inventory contract, and renders them as listings that deep-link back to the store. It never transacts. It is a search engine over independent stores, not a party to any sale.
+A standard storefront composes the commerce kernel (inventory, orders, and one or more payment adapters) along with federated UI modules and theme data. It serves buyers on `yourstore.everything.market` or a custom domain. It is the merchant of record and owns its inventory, orders, checkout, customer data, and treasury directly.
 
-Adding a seller to the market is not "onboarding." It is *spawning a composition* — a loop measured in minutes, driven by an agent, with no platform approval step beyond the directory's curation policy. The marketplace arrives without being built; it is the aggregate of stores that already exist.
+Directories and multi-seller storefronts sit on the reader side. They compose an aggregator that reads public inventory endpoints across participating stores, renders listings through their own UI, and routes buyers to each originating store's checkout. Because supply and distribution are decoupled, a casual seller can upload items into a free default storefront while independent operators build focused, search-optimized storefronts over the exact same public inventories and earn seller-configured referral royalties on completed sales.
 
-## 3. The runtime in one page
+Bringing a new seller into the market means spawning a storefront composition, usually with an AI coding agent guiding setup in a few minutes. There is no merchant underwriting or platform approval step, aside from each directory's own curation policy.
 
-Four properties of the everything.dev runtime make the rest of this paper work. They exist today; nothing in this section is aspirational.
+## 3. The everything.dev runtime
 
-1. **Units, not apps.** A unit is a deployable module with an optional API (a typed oRPC contract) and an optional UI (a federated frontend). A storefront composes units by reference; the types of every composed unit are generated into the storefront at build time. Composition is type-checked, not stringly configured.
-2. **Contracts are published artifacts.** A deployed unit ships its contract with types and a content hash. Anything on the internet can read the contract, and anything written against it is type-checked against the deployed reality.
-3. **Provenance is structural.** Every publish is signed by the store's NEAR account and recorded: what was published, when, by whom, with which content hashes, in an append-only history. A seller's identity and track record are not a platform database row; they are a public chain-anchored trail.
-4. **Discovery is an index, not a walled garden.** Published compositions are discoverable — which apps exist, which units they compose, with which contract versions. A directory finds its participants by asking the registry, not by contracting with them.
+Five capabilities already exist in the everything.dev runtime and make this design practical today.
+
+Applications assemble from units instead of monoliths. A unit is a deployable module with an optional typed oRPC API and an optional federated frontend. A storefront composes units by reference, and the build step generates the exact TypeScript types for every composed unit directly into the storefront so composition errors show up at compile time.
+
+Frontends compose with the same modularity as APIs. Plugins can ship dedicated UIs whose routes merge into a single application with statically typed route paths, and they can export federated components (such as product cards, condition badges, buy buttons, or cart drawers) that other apps mount directly. Default plugin UIs support schema-typed theming for quick edits, while teams that want a bespoke storefront can build any standard web UI, publish their own remote UI module, and swap just that piece in the composition manifest without losing type safety against the underlying contracts.
+
+Every deployed unit publishes its contract along with types and content hashes. Any external reader can inspect a deployed contract, and any code compiled against it is type-checked against what is actually running.
+
+Publishing is signed on NEAR and appended to a public history recording what shipped, when, by whom, and with which content hashes. A solo seller can publish from a single NEAR account, while a brand, team, or community store can own its storefront through a self-custodial multisig Treasury Contract aligned with NEAR Business (`business.near.com`), putting role-based approval thresholds around both deployments and business funds.
+
+The registry indexes published compositions for discovery. Anyone can query which apps exist, which units they compose, and which contract versions they pin, so directories and storefronts can find participants directly.
 
 ## 4. The commerce kernel
 
-Three contracts and a storefront template. All three are small, versioned, and implemented by plugins; the template composes them and wires the orchestration. The contracts are deliberately boring — they describe states and transitions, not cleverness.
+The commerce kernel consists of three small, versioned contracts plus a starter storefront composition that wires them together. All three contracts stay strict about types and avoid `unknown` escape hatches, because most storefront authoring and maintenance in this ecosystem will be AI-assisted. When `bos typecheck` catches every field mismatch before deployment, coding agents get a fast, reliable feedback loop instead of guessing at runtime payloads.
 
-### 4.1 `inventory` — universal items
+```mermaid
+flowchart TB
+  Owner["Store Owner<br/>Multisig Treasury Contract (business.near.com)<br/>Roles, thresholds, confidential treasury"]
 
-One contract serves anything sellable. Every item declares its **type** — a reference into the published types registry — and that is the only classification the contract carries: no category field, no kind enum. The market's first types are the roots (`physical`, `digital`) and a `generic` catch-all with no required attributes, so a casual seller can list without learning a taxonomy while a power seller conforms to `used-guitar`. What every item shares is a small normalized core — identity, title, price and currency, availability status, media, location, timestamps — plus attributes validated against its declared type and a public read interface with an incremental-sync cursor. Reads require no authentication: aggregation, agents, and search all work against public data, and writes (listing, editing, reserving, marking sold) are authenticated to the store.
+  subgraph Storefront["Standard Storefront Composition (yourstore.everything.market)"]
+    direction TB
 
-### 4.2 `orders` — the store's own state machine
+    subgraph UI["Federated Frontend Layer"]
+      Routes["Merged Plugin Routes<br/>/catalog, /items/:id, /checkout"]
+      Comps["Federated Components + Custom UI<br/>Swappable remote modules, full UI freedom,<br/>optional schema-typed theming"]
+    end
 
-A checkout is a small, strict machine, and it deserves a strict implementation: a pure transition function over a tagged event log, serialized per order, with idempotent replay. The states are few — `pending → paid → fulfilling → fulfilled`, with `canceled` and `refunded` branches — and every transition is guarded, persisted, and auditable. The machine composes the other two contracts as orchestration: a payment intent reserves the item; settled payment moves the order to `paid` and the item to `sold`. The store's policies (cancellation windows, fulfillment SLAs) are configuration; the state model is contract.
+    subgraph Types["Build-Time Generated Types (bos typecheck)"]
+      Union["StoreItem Discriminated Union<br/>physical@1 | used-guitar@1 | ...<br/>Effect Schema validators"]
+    end
 
-### 4.3 `payment` — adapters, not a rail
+    subgraph Kernel["Commerce Kernel Plugins (oRPC)"]
+      Inv["inventory<br/>Typed items, updatedSince,<br/>optional RoyaltyPolicy"]
+      Ord["orders<br/>Serialized state machine,<br/>referrer attribution + split calc"]
+      Pay["payment adapter<br/>NEAR Intents / fiat rails,<br/>typed PaymentSplit execution"]
+    end
+  end
 
-The platform defines the shapes money moves through; plugins carry the money. A payment adapter implements one small interface — *what methods the store accepts, initiate a payment, poll its status, refund it* — and storefronts compose whichever adapters they want: NEAR Intents (crypto and agent wallets, self-custodied credentials), card processors for fiat, or anything else. A slot in `initiate` carries an opaque *authority* context — the slot where delegated-payment mandates ride as they standardize. Conformance is checked the same way everything here is: the storefront's checkout compiles against whatever adapter is composed, so swapping adapters is a configuration change verified by the type system, not a runtime gamble.
+  Owner -->|"signs publishes & upgrades"| Storefront
+  UI -->|"typed calls & routes"| Kernel
+  Types -.->|"compile-time check"| UI
+  Types -.->|"compile-time check"| Kernel
+  Ord -->|"reserve / mark sold"| Inv
+  Ord -->|"initiate / poll / refund"| Pay
+  Pay -->|"direct settlement"| Owner
+```
 
-Refund and dispute states are part of the contract from the first version — the afterlife of a payment is where stores actually die. **Escrow is explicitly deferred**: if it ever exists, it is a store-deployed plugin, so the platform never sits in the middle of anyone's funds.
+### 4.1 `inventory`
 
-## 5. Universal inventory: one mechanism — the published types registry
+One contract serves anything sellable, without a category column, a `kind` enum, or an untyped `attributes: Record<string, unknown>` bag.
 
-The tension in any shared market is between expressiveness and indexability: sellers must describe goods their own way, buyers must compare like with like. The inventory contract resolves it with a single mechanism — **every item references a published type**, and published types are distributed schema documents in the types registry.
+Each storefront declares the item types it sells inside its composition by referencing published schemas from the types registry (for example, `everything.market/used-guitar@1` alongside `everything.market/physical@1`). At build time, `bos` generates the storefront's inventory contract as a closed discriminated union over those exact composed types, paired with Effect Schema runtime validators. Listing an item, rendering a product page, or writing an import script is statically checked from end to end.
 
-- **A type** is a content-addressed schema document (`{ id, version, hash, root, schema }`): the attributes its items must carry, their value types, and the **root** it descends from (`physical`, `digital`). Roots are the market's behavioral vocabulary — fulfillment and shipping key on ancestry — and are few, stable, and governed by the everything.market project. Subtypes (`used-guitar`, `sneaker`, `digital-download`) are distributed freely; anyone can publish one.
-- **A generic catch-all** (physical root, no required attributes) keeps the promise that a casual seller can list without learning a taxonomy, while a power seller conforms to `used-guitar`.
-- **Validation is local**: the store validates `attributes` against the referenced schema at listing time; aggregators fetch the same schema by hash to index facets.
+Every item shares a typed core: local ID, canonical type ID and content hash, root (`"physical" | "digital"`), title, optional description, typed price and currency, availability status (`"available" | "reserved" | "sold" | "draft"`), media URLs, optional structured location, optional typed `royalties` (`RoyaltyPolicy` specifying referral basis points and any upstream creator splits), and `updatedAt`. Each composed subtype adds its own strictly typed fields on top of that core. If a seller wants to list a one-off item that doesn't match a specialized schema yet, they list it under the concrete root type (`everything.market/physical@1` or `everything.market/digital@1`), which carries only the core and root fields with no open attribute bag.
 
-The consequence is a market that gets more liquid as it grows, without a schema committee: items of an adopted type are deeply comparable across every seller (condition, size, specs — faceted search across the whole market), while unusual items remain visible immediately and become deeply indexed when someone publishes a type for them. Adoption is the governance.
+Public reads (`list`, `get`) require no authentication and include an `updatedSince` cursor for cheap incremental sync. Writes (creating, editing, reserving, and marking items sold) require store authentication, whether from the merchant, their agent, or an approved multisig or community proposal.
 
-The pattern is deliberately borrowed from what already works: JSON-LD's `@type` plus `additionalType` (a base shape with open refinement), Google's versioned product taxonomy (few, centrally-governed roots), Shopify's metafield definitions (seller-declared, schema-validated attributes), and ERC-721's open trait bags (aggregators index the traits they know). What is *not* borrowed is a closed `kind` enum in the contract: closed discriminators route behavior, and here behavior routes on ancestry — so the vocabulary lives entirely in the registry, and the commerce contracts carry none of it. The schema format is JSON Schema, so aggregators in any language — and agents of any harness — can read it without importing our world.
+### 4.2 `orders`
 
-## 6. Indexing and listing: how the market becomes liquid
+Checkout is modeled as a small, deterministic state machine: a pure transition function over a Schema-tagged event log, serialized per order, with idempotent replay keyed by `eventId`.
 
-The directory's aggregator is a reader with six mechanics:
+Orders move through `pending -> paid -> fulfilling -> fulfilled`, with `canceled` and `refunded` branches (`disputed` arrives in v1). Every transition is guarded, persisted alongside the projected state in a single transaction, and auditable from the event log.
 
-1. **Participants.** The registry's discovery index answers "which compositions compose the inventory contract?" — filtered, versioned, and paginated. v0 runs on a curated allowlist (the operator's own communities); open listing arrives with a report/takedown flow.
-2. **Fetch.** The aggregator calls each storefront's public inventory reads — typed, fan-out, with an incremental cursor (`updatedSince`) so indexing a market is cheap after the first pass. One slow or broken store is dropped from that cycle and marked; it never fails the directory.
-3. **Normalize and index depth.** Core fields are always indexed. For items whose type schema the aggregator knows, attributes become cross-seller facets. Unknown types render as listings but stay shallow until a type for them is adopted.
-4. **Identity and provenance.** Every item's global identity is its storefront plus its local id — and behind that, a NEAR account with a signed publish history. Listings are attributable in a way no hosted marketplace can fake.
-5. **Deep links, local checkout.** The directory never transacts. Clicking through lands on the store's own item page, where the store's own orders machine and payment adapter close the sale.
-6. **Freshness honesty.** Availability is the store's word; the index caches with a time-to-live and shows its age. Double-sell prevention is the store's state machine, never the directory's problem.
+The orders plugin orchestrates `inventory` and `payment` through typed composition-local clients (`pluginsClient`). Initiating a payment reserves the item; settling payment moves the order to `paid` and marks the item `sold`. When a buyer arrives from an external storefront or marketplace with a `referrer` account, `orders` checks the item's `RoyaltyPolicy` and computes a concrete, typed `PaymentSplit[]` array before calling `payment`. Fulfillment and shipping flows key on the item's statically typed `root` (`"physical" | "digital"`) and composed traits (like `Shippable`) at compile time, avoiding runtime taxonomy lookups. Store policies such as cancellation windows and fulfillment SLAs live in typed plugin configuration while the state model stays fixed in the contract.
 
-**The liquidity bar**, stated as a demo: a buyer lands on everything.market, finds "used guitars under $500 across every store," filters by condition, clicks through to two different storefronts, and pays each directly — with no platform code involved in either transaction.
+### 4.3 `payment`
+
+The platform defines the payment contract and ships a reference adapter; individual plugins actually move money.
+
+A payment adapter implements four typed methods: listing accepted methods and currencies (including whether a method supports programmable `splits`), initiating a payment intent with optional typed `PaymentSplit[]` instructions, checking payment status, and issuing refunds. Storefronts compose whichever adapters they want, such as NEAR Intents for crypto and self-custodied agent wallets, or card processors for fiat. Because the storefront's checkout compiles against the composed adapter contract, swapping payment rails is a composition change verified by `bos typecheck`.
+
+There are no opaque `unknown` slots in the payment contract. Delegated agent payments work through concretely typed adapter flows (such as NEAR Intents `agent-connect` wallets with owner-set spending limits today). If cross-rail mandate standards settle later, they enter the contract additively as typed union variants.
+
+On programmable rails like NEAR Intents, settlement executes seller proceeds, referring-storefront royalties, and optional creator splits directly into each party's Treasury Contract without routing funds through an intermediary. Refund and failure states are part of v0, since post-payment edge cases are where real stores break. Escrow stays out of the platform entirely; if a store wants escrow for high-value second-hand trades, it composes a store-deployed escrow plugin so the platform never holds buyer funds.
+
+## 5. The types registry: full type safety and convergence
+
+Shared markets always run into the same tension: sellers want to describe what they sell accurately, and buyers want to filter and compare across stores. Traditional platforms solve this with a centralized catalog team. Open protocols often punt with `Record<string, unknown>` metadata bags and runtime JSON Schema, which breaks static typing and produces dozens of incompatible schemas for the same goods.
+
+everything.market resolves this by adding first-class schema artifacts to the everything.dev registry and designing specifically for static type safety and convergence.
+
+### First-class schema artifacts and build-time codegen
+
+Item types are published to the registry as pure, versioned, content-addressed schema documents, kept separate from runtime plugins and UI modules. Separating data definitions from executable code avoids three real failure modes: importing a type never pulls in untrusted code or ties a store to someone else's backend, nobody forks an item type just to tweak a product card layout or a database query, and the registry can parse and check schemas mechanically at publish time.
+
+Authors define schemas in a strict, closed subset (no `unknown`, no open `Record<string, unknown>` bags, no `additionalProperties: true`). A storefront declares the types it sells in its composition manifest, and `bos` compiles them at build time into generated TypeScript discriminated unions and Effect Schema validators. There is no runtime `describeType` RPC call. JSON Schema is emitted as a derived read-only build artifact so non-TypeScript aggregators and external MCP agent tools can still read every schema without weakening TypeScript safety inside the runtime.
+
+### Keeping directories type-safe without tight coupling
+
+A storefront always works with a closed union of the types it composed. A directory or multi-seller aggregator faces a different constraint: it crawls hundreds of independent stores, and some of them will sell niche types the reader hasn't composed yet.
+
+The reader's generated inventory client handles this without ever exposing `Record<string, unknown>` to application code. Every wire payload carries the typed core fields, the root (`"physical" | "digital"`), the canonical type ID and version, and the type-specific fields. When a directory decodes an item whose type is in its own composition, it validates the payload into that exact typed union member, giving full static typing for faceted filters and cards. When it encounters an uncomposed type, the decoder drops the uncomposed extension fields and returns a strictly typed `CoreItem` containing the core fields, root, canonical type ID, and store deep link.
+
+That gives any aggregator safe degradation with zero `unknown` leaks. Unknown niche items still show up in search by title, price, root, and location, and they still deep-link to the seller's storefront. At the same time, the directory logs demand for that `typeId`. When enough stores adopt it, adding full faceted indexing to the directory is a single composition edit followed by `bos typecheck`, which immediately guides a developer or coding agent to wire up the new facets.
+
+### How item types converge
+
+Permissionless schema publishing on its own leads to sprawl, especially when AI coding agents spin up storefronts. Ask fifty agents to build vintage guitar stores without convergence rails and you'll get fifty incompatible `guitar` schemas with different condition enums and field names. That would break cross-store filtering before the market ever gets going.
+
+Four mechanisms push the ecosystem toward shared types.
+
+Canonical namespaces and directory gravity do most of the work. Core roots (`everything.market/physical@1`, `everything.market/digital@1`) and common verticals (`everything.market/used-guitar@1`, `everything.market/sneaker@1`) live in an open canonical namespace maintained through public pull requests and automated compatibility checks, and the main directory indexes and facets them out of the box. Anyone can still publish under their own account namespace (`<account>/*`) so niche markets aren't blocked by a committee. Once a community type gains real multi-store usage, it can be promoted into `everything.market/*`, and the registry supports a `supersededBy` pointer on the older type so CLI tools and coding agents prompt stores to migrate.
+
+Shared composable traits keep cross-category fields aligned. Concepts like condition grading, branding, sizing, and shipping dimensions are published as small reusable schema fragments (`SecondHand`, `Branded`, `Shippable`, `ApparelSizing`). Both `used-guitar@1` and `used-camera@1` embed the same `SecondHand` fragment with the same canonical `ConditionGrade` union. Directories and buyer agents can filter on condition across categories, even when a brand-new niche subtype shows up, because the shared trait fields stay identical.
+
+Registry-enforced additive versioning stops minor improvements from splitting the market. Types converge on a canonical major-version ID (`<namespace>/<name>@<major>`) instead of diverging on every content-hash change. Inside a major version (`@1.0` to `@1.1`), the registry mechanically rejects breaking publishes: minor updates can only add optional fields, while removals, renames, or narrowed enums require `@2`. Stores running `used-guitar@1.0` and `used-guitar@1.3` stay provably compatible with a directory compiled against `used-guitar@1`, while content hashes stay in publish provenance for auditability.
+
+Search-before-define tooling makes reuse the default path for coding agents. Running `bos types search` returns canonical and community types ranked by active store count and directory indexing status. Reusing a canonical type takes one line in the composition; publishing a new type runs a similarity check and warns when an existing type already covers the category.
+
+This also removes the need for a `generic` catch-all type. In a human-driven dashboard, `generic` existed so casual sellers wouldn't abandon a form over a taxonomy picker. When an agent helps list items, finding and composing a real schema takes seconds, and concrete root types (`physical@1` and `digital@1`) already handle genuine one-off items cleanly without opening an untyped escape hatch.
+
+## 6. The Inventory of Everything: aggregation, marketplaces, and royalties
+
+When every storefront exposes the same public, typed inventory contract over shared item schemas, the combined supply becomes an open, queryable **Inventory of Everything**. Inventory lives with each seller, while discovery, curation, branding, and marketing can happen anywhere.
+
+```mermaid
+flowchart TB
+  subgraph Registry["everything.dev Registry"]
+    Schemas["First-Class Schema Artifacts<br/>Roots: physical@1, digital@1<br/>Traits: SecondHand, Branded, Shippable<br/>Canonical: everything.market/* | Community: account/*"]
+    MktReg["Registry of Marketplaces<br/>Discoverable directories & curated storefronts"]
+  end
+
+  subgraph Supply["The Inventory of Everything (Independent Seller Stores)"]
+    S1["Casual Seller Default Store<br/>Free store, uploads items,<br/>sets 5% referral royalty"]
+    S2["Specialty Guitar Shop<br/>Custom remote UI + inventory"]
+    S3["Community Brand Store<br/>Multisig-governed catalog"]
+  end
+
+  subgraph Distribution["Directories & Specialized Storefronts"]
+    Dir["everything.market Directory<br/>Indexes canonical types & traits,<br/>CoreOnlyItem fallback"]
+    Niche["Curated SEO Storefront<br/>Custom federated UI & marketing<br/>built over multiple inventories"]
+    Vert["Vertical Marketplace<br/>Independent category index"]
+  end
+
+  Buyer["Buyer or Shopping Agent"]
+  Pay["Casual Seller Checkout & Payment Rail<br/>(Seller orders + NEAR Intents splits)"]
+  SellerT["Seller Treasury Contract<br/>(95% proceeds)"]
+  RefT["Referring Storefront Treasury<br/>(5% referral royalty)"]
+
+  Schemas -.->|"bos codegen"| Supply
+  Schemas -.->|"bos codegen"| Distribution
+  Distribution -.->|"registered in"| MktReg
+
+  S1 -->|"public typed inventory"| Dir
+  S2 -->|"public typed inventory"| Dir
+  S3 -->|"public typed inventory"| Dir
+  S1 -->|"public typed inventory"| Niche
+  S2 -->|"public typed inventory"| Niche
+  S2 -->|"public typed inventory"| Vert
+  S3 -->|"public typed inventory"| Vert
+
+  Buyer -->|"1. discovers item"| Niche
+  Buyer -->|"2. checks out on seller store"| Pay
+  Pay -->|"direct settlement"| SellerT
+  Pay -->|"programmable split"| RefT
+```
+
+### Multi-storefront distribution and royalties
+
+This split between supply and distribution creates a practical division of labor. Suppose you just want to clear out a closet or sell a few guitars. You upload your items and immediately get a free default storefront displaying your inventory. You don't need to invest in custom design, SEO, or paid acquisition.
+
+Instead, you attach a typed `RoyaltyPolicy` (for instance, a 5% referral royalty) to your listings. Other builders who excel at editorial curation, search ranking, community building, or visual design can launch specialized storefronts over the same public inventories, filtering by `everything.market/used-guitar@1` and `SecondHand` condition across hundreds of independent sellers. When a buyer discovers your guitar on their curated storefront and checks out (either via an attributed deep link to your store or through a federated checkout component bound directly to your `orders` and `payment` contracts), the payment rail sends 95% to your treasury and 5% straight to the referring storefront's treasury. Creators and brands can use the exact same typed split structure for upstream creator royalties.
+
+Because marketplaces and curated storefronts are also compositions on everything.dev, they publish into a **Registry of Marketplaces** alongside individual stores. Sellers, buyers, and agents can query which directories and vertical storefronts exist, which item schemas they index, and what curation policies they apply.
+
+### How the aggregator works
+
+Any directory or multi-inventory storefront runs a straightforward sync loop over the Inventory of Everything.
+
+It starts by resolving participating inventories through the registry's discovery index, querying compositions that expose the inventory contract, filtered by version and paginated. In v0, everything.market layers a curated allowlist over that query (starting with initial partner communities). Open listing turns on once reporting and takedown workflows are in place.
+
+Next, the aggregator fans out typed HTTP calls to each store's public inventory endpoint using the `updatedSince` cursor, keeping steady-state sync cheap after the initial crawl. If a storefront is slow, down, or returns invalid payloads, the aggregator marks it degraded for that cycle without disrupting the rest of the index.
+
+During normalization, the generated client decodes items into the reader's composed type union or falls back cleanly to typed `CoreItem` records. Composed types and shared traits (`SecondHand`, `Branded`, `Shippable`) populate cross-seller facets automatically; uncomposed types remain searchable on core fields until adopted. Each item's global ID pairs its storefront identity with its local ID, anchored back to the store's owning account or multisig and signed publish history.
+
+Clicking a listing routes straight to the originating store's checkout, where that store's orders state machine and payment adapter close the sale. Because availability is owned by the store, the index caches with a short TTL and displays freshness age honestly. Preventing double-sells belongs to the store's serialized orders machine, never to the directory cache.
+
+The concrete bar for market liquidity is a single end-to-end demo: a buyer opens everything.market (or a specialized guitar storefront built on top of the same inventories), searches for used guitars under $500 across every indexed store, filters by `SecondHand` condition, clicks through to two separate storefronts, and pays each store directly with zero platform code in either checkout path.
 
 ## 7. Agentic commerce
 
-Agents are not a feature here; they are the default clients, on both sides.
+Agents sit on both sides of this architecture, both at build time and at transaction time.
 
-- **Agents as buyers.** Every storefront's catalog is a typed contract exposed over a machine interface, its orders and payment flows are methods on that interface, and its payment adapters include agent-capable rails (wallets with owner-set spending limits). An agent can browse, compare across the whole market via the index, and purchase — with the human's authority carried in the payment call, not assumed.
-- **Agents as merchants.** The same contracts let an agent spawn a storefront, list items, watch orders, and coordinate fulfillment. Community-run stores go further: new designs and prices arrive as *proposals* that the community approves in the app, and the store's own key publishes the result — governance and commerce on one rail.
+At build time, coding agents assemble and customize storefronts against generated TypeScript contracts. Because the inventory union, orders state machine, payment adapter, federated routes, and theme data all compile through `bos typecheck`, an agent can scaffold a working niche storefront, compose canonical item types, swap in custom UI modules, and validate every field locally before deploying.
 
-Closed platforms must decide whether to admit agents; here the question is malformed. The surface is contracts, and contracts do not discriminate between clients.
+As buyers, agents query the directory index and the Registry of Marketplaces to compare structured items across stores, then interact directly with a storefront's typed oRPC inventory, orders, and payment endpoints. Payment adapters include agent-capable rails like NEAR Intents wallets with owner-configured spending limits, so an agent can complete purchases within explicit bounds set by its user.
 
-## 8. Trust and provenance
+As merchants, agents spawn storefronts, search and compose existing item types, list inventory, set royalty terms, watch order status, and coordinate fulfillment through the same typed interfaces. In team or community-run stores, an agent can act as a requestor: proposing new items, pricing updates, storefront UI changes, or supplier payouts that human signers approve through the store's multisig before anything publishes or moves funds.
 
-Marketplace fraud is the industry's unsolved tax. A federated market cannot promise to eliminate it, and honesty about that is part of the design. What it can offer is a different trust substrate:
+## 8. Trust, provenance, and multisig business ownership
 
-- **Sellers are accounts, not rows.** A storefront's identity is a NEAR account with a public, signed publish history — when it appeared, what it shipped, what it changed. Provenance is auditable without trusting the directory.
-- **Curation is explicit and local.** The directory starts allowlisted and says so. Takedown and report flows precede open listing.
-- **Reputation is a plugin.** Buyer reviews, seller scores, insurance — each is an independent module that reads the same public contracts, so reputation innovations compete instead of waiting for a platform roadmap.
+A federated market can't eliminate fraud, so the design avoids promising what it can't enforce. What it can provide is a verifiable ownership and treasury layer that scales from a single seller to a full business.
+
+A casual solo seller can start with a lightweight NEAR account in minutes. Once a storefront becomes a real business, brand, or community operation, sharing a single private key is an unacceptable risk. Storefronts align directly with **NEAR Business (`business.near.com`)**, using a self-custodial **multisig Treasury Contract** to own the store and manage its finances.
+
+That single contract unifies storefront governance and treasury operations. Teams configure explicit roles and approval thresholds (requestor, finance, governance) with Ledger hardware signing so no individual key or platform operator can unilaterally deploy malicious store code or move funds. Store publishes remain public and verifiable on NEAR (showing when the store launched, which contracts it composed, and every upgrade over time), while financial operations on NEAR Business (balances, supplier payouts, payroll, cross-chain swaps across 35+ chains via NEAR Intents, and confidential receipts) stay private from public chain watchers and competitors while remaining audit-ready for the team and its accountants.
+
+At the directory layer, curation is explicit and local. Launch runs on a published allowlist, and report and takedown tooling ships before open listing. Everything beyond baseline provenance and directory curation (buyer reviews, seller scoring, dispute mediation, shipping insurance) belongs in independent plugins that read the same public contracts, letting reputation systems compete and evolve in parallel instead of waiting on a single platform roadmap.
 
 ## 9. Revenue
 
-The architecture refuses the classic take rate: checkout is local, funds never route through the platform, so there is nothing to skim and no payment intermediary role to defend. Revenue arrives through the layers the platform genuinely provides:
+Because checkout is local to each storefront and funds never pass through the platform, there is no mandatory transaction take rate to skim and no payment-intermediary posture to maintain. Revenue comes directly from the infrastructure and distribution the platform runs:
 
-1. **Hosting tiers** (recurring). The free tier lives on market subdomains; paid tiers add custom domains, higher limits, and priority builds. This is the existing hosting product with a storefront-shaped customer.
-2. **Directory placement.** Featured and sponsored slots on everything.market. Clean — placement is advertising, not a cut — and the only monetization that touches the directory at all.
-3. **Merchant agent enablement** (later). Premium tooling for agentic storefronts: listing agents, fulfillment coordination, agent-affiliate analytics.
-4. **Paid plugin distribution** (much later, optional): licensed adapters in the registry, if the ecosystem asks for it.
+1. Recurring hosting tiers cover the core infrastructure. A free tier runs default storefronts on `*.everything.market` subdomains; paid tiers add custom domains, higher resource limits, and priority builds, extending the existing everything.dev hosting business to storefronts and marketplaces.
+2. Clearly labeled featured and sponsored placements monetize directory visibility on everything.market as advertising, with no mandatory cut of sales.
+3. Paid merchant agent tooling (later) covers listing automation, fulfillment coordination, and agent-channel analytics.
+4. Licensed plugin distribution (optional, later) supports paid payment, tax, fulfillment, or premium federated UI modules in the registry if ecosystem demand justifies it.
 
-If the operation ever wants a transaction fee, the door is an operated escrow service — and that door deliberately changes the legal posture. It stays closed in this proposal.
+Seller-configured referral and creator royalties are voluntary splits set by individual stores and executed directly by the composed payment rail; the platform doesn't mandate or custody them. Leaving mandatory platform transaction fees off the table avoids operating escrow or transmitting funds.
 
-## 10. The legal posture
+## 10. Legal posture
 
-The leanness is not just aesthetic; it is the liability strategy:
+Keeping the platform out of checkout sets a clear liability boundary.
 
-- **Each storefront is the merchant of record.** The payment adapter's processor decides the exact mechanics; the platform is never the seller.
-- **The platform never holds buyer funds.** Settlement runs between buyer and store through the composed adapter. Escrow, when demanded, is a store-deployed contract — not a platform service.
-- **The directory is an intermediary.** It indexes public data and links out; it does not price, transact, fulfill, or warrant. Content moderation is a store-level matter, with the directory's curation policy applying only to the directory's own surface.
-- **The drift levers are named.** Curation and featured placement are exactly the activities that can pull an intermediary toward operator duties in some jurisdictions. They are designed as advertising and safety, not as gatekeeping of the market's terms — and operating the directory at scale warrants real legal review in the target jurisdictions. This paper is engineering, not counsel.
+Each storefront is the merchant of record under whichever payment processor its composed adapter uses; the platform is never the seller. Buyer funds settle directly between buyer, seller, and any seller-authorized royalty recipients through the composed payment rail, and any future escrow runs as a store-deployed contract, never as a platform service.
 
-## 11. What others build
+The directory operates as a search and indexing intermediary. It reads public contract data and links out; it does not set prices, run checkout, fulfill orders, or warrant goods. Content moderation stays at the store level, while each directory's curation policy governs only what appears on its own surface.
 
-Because the seam is a public contract, one integration reaches every storefront at once — which is the invitation to other projects and startups:
+Two activities can pull an intermediary toward marketplace-operator duties in certain jurisdictions: active curation and paid placement. Both stay scoped to safety and advertising with no control over merchant terms, and scaling the directory requires real jurisdiction-specific legal review.
 
-- **Fulfillment adapters** — print-on-demand and shipping for merch; label and tracking flows for second-hand.
-- **Tax and compliance** — calculation and remittance plugins.
-- **Reputation and insurance** — reviews, seller scores, shipping insurance.
-- **Payment adapters** — new rails, new regions, new agent protocols.
-- **Vertical aggregators** — a competitor directory over the same public reads is allowed and even healthy; the market's liquidity does not belong to us.
+## 11. Ecosystem surface
 
-Every one of these would otherwise be a platform roadmap negotiation. Here it is a plugin, distributable to every store in the market simultaneously.
+Because every store implements the same public contracts and shares converging item schemas, a single integration works across the whole market at once. Third-party developers, agencies, and startups can build directly on the Inventory of Everything:
 
-## 12. Store freedom
+- Specialized storefronts and SEO/marketing channels built over other sellers' inventories, earning seller-configured referral royalties automatically at checkout.
+- Independent vertical directories and community marketplaces listed in the Registry of Marketplaces.
+- Custom federated UI packs, storefront themes, and drop-in checkout or catalog components.
+- Fulfillment adapters for print-on-demand, shipping labels, and second-hand pickup or carrier tracking.
+- Tax calculation, accounting export, and compliance remittance plugins.
+- Reputation, verified reviews, seller scoring, and shipping insurance modules.
+- Regional and agent-native payment adapters.
 
-Everything above depends on stores being freely customizable, so it is worth stating what guarantees that:
+## 12. Store freedom and frontend customizability
 
-- A storefront is a composition: units are swapped by editing the composition and re-typechecking — inventory implementations, payment adapters, the entire UI.
-- The landing page and theme are content, not code: merchants (and community proposals) edit them without a developer or a deployment.
-- A store can fork the whole thing — take the composition, extend it, and run it elsewhere on the runtime.
-- A store can export to a plain repository — real code, standard tools, no black box. The platform's leverage is the contracts and the market, never the lock-in.
+Merchants and builders only invest in an open ecosystem when they aren't trapped in a rigid template or a proprietary host.
+
+At the UI layer, everything.dev's federated frontend model gives stores full design freedom without breaking type safety. A casual seller can launch on the default plugin UIs and tweak copy, layout, and colors through schema-typed theme and content data without a rebuild. A brand, agency, or curated storefront operator can go as far as they want: merge custom routes alongside plugin routes, pull individual federated components (like a buy button or cart drawer) into bespoke pages, or author and publish a completely custom remote UI module and swap it in via the composition manifest. Building a storefront UI works just like building any normal web frontend, with `bos typecheck` verifying every prop, route, and API call against the store's generated item union and contracts.
+
+At the infrastructure layer, swapping an inventory plugin, orders policy, or payment adapter is also a composition edit checked by `bos typecheck`. A merchant can fork their composition and run it independently on the runtime, or export the entire storefront to a standard code repository with ordinary tooling and no proprietary runtime trap.
 
 ## 13. Roadmap
 
-1. **Kernel** — the inventory, orders, and payment contracts with reference implementations and one payment adapter.
-2. **Storefront** — the capability recipe that composes the kernel into a working store, with content-as-data surfaces.
-3. **Directory** — the aggregator and the everything.market page, allowlisted, on market subdomains.
-4. **Second-hand** — listing kinds, condition facets, pickup/ship fields; escrow plugin only if a use case demands it.
-5. **Open market** — open listing with reports and takedown; reputation plugins; agent-buyer enablement.
+1. Schema artifacts and commerce kernel. Add first-class schema artifacts and build-time codegen to the everything.dev registry; ship the typed `inventory` (with `RoyaltyPolicy`), `orders` (with referrer attribution and split calculation), and `payment` contracts with reference implementations, concrete roots (`physical@1`, `digital@1`), and the NEAR Intents payment adapter with programmable splits.
+2. Storefront starter composition and federated UI. Ship the free default starter composition wired to the kernel, merged plugin routes, federated components, schema-typed theme/content data, `bos types search`, and optional NEAR Business multisig Treasury Contract ownership.
+3. Directory v0 and Registry of Marketplaces. Launch the typed aggregator and everything.market on allowlisted stores under `*.everything.market` subdomains, plus the Registry of Marketplaces for discovering directories and multi-inventory storefronts.
+4. Second-hand vertical and curated storefronts. Publish canonical second-hand traits (`SecondHand`, `Branded`, `Shippable`) and initial vertical types (`used-guitar@1`, etc.) with cross-store condition and pickup/shipping facets, and prove the multi-storefront referral royalty loop end to end; build a store-deployed escrow plugin only if a concrete use case requires it.
+5. Open market. Add reporting and takedown workflows, open directory listing beyond the initial allowlist, enable third-party reputation plugins, and expand agent-buyer tooling.
 
 ## 14. Risks and limits
 
-- **Cold start.** A directory over five stores is a boring page. The wedge communities supply the first stores; the kernel and the template are the work that makes them cheap.
-- **Fraud and spam.** Curated listing v0; report/takedown before open listing; provenance raises the cost of scams without eliminating them.
-- **Staleness.** An index caches; a sold item can linger. Deep links are authoritative, and the store's machine owns double-sell prevention.
-- **The canonical inventory implementation becomes critical infrastructure.** Stores and the directory pin its versions; upgrades are deliberate, not automatic.
-- **Schema sprawl.** Competing type schemas for the same goods are possible without a committee. Accepted: aggregators index what is adopted; the market converges on usefulness.
-- **Disputes without escrow** have no platform remedy on second-hand sales. The terms say so plainly.
-- **The intermediary drift.** Curation and placement must remain advertising and safety, never market gatekeeping — and the posture needs jurisdiction-specific legal review at scale.
-- **Contract evolution is money-adjacent.** Kernel contract changes must be additive and version-pinned; stores upgrade by composition change.
+- Cold start. A directory indexing five stores isn't compelling on its own. Partner communities supply the initial wave of storefronts, while the free default store and agent workflow drive listing setup down to minutes.
+- Fraud and spam. Allowlisted launch and pre-open-listing takedown tooling bound early abuse. Signed NEAR provenance and multisig ownership raise the cost of throwaway scam stores, though they don't prevent fraud outright.
+- Referral attribution abuse. Open royalty splits can attract click-stuffing or misleading third-party storefronts. Sellers bound exposure with explicit `RoyaltyPolicy` basis-point caps, optional referrer allowlists or blocklists, and checkout-side validation inside their own `orders` machine.
+- Cache staleness. An index always lags live inventory slightly, so a recently sold item can linger briefly in search results. Checkout resolves against the authoritative storefront, and the store's serialized orders machine prevents double-sells.
+- Critical-path reference plugins. The reference inventory implementation and canonical schema catalog become shared infrastructure. Storefronts and directories pin explicit major versions so upgrades happen intentionally through composition edits.
+- Residual schema fragmentation. Even with canonical namespaces, shared traits, additive major versions, and search-first agent tooling, competing community schemas for emerging categories will still appear. Directories only promote types with genuine multi-store adoption, and `supersededBy` pointers let stores converge without manual rewrites.
+- Disputes without escrow. Direct payments on second-hand goods offer no platform-level dispute remedy unless the store composes an escrow or card-processor rail that provides one. Storefronts and directories need to state that clearly.
+- Intermediary drift. Curation and featured placements must stay narrow and transparent, backed by jurisdiction-specific legal review as transaction volume grows.
+- Contract evolution. Kernel contracts sit close to money and live storefronts. Changes stay additive and version-pinned so existing stores never break silently.
 
 ## 15. Non-goals
 
-- A marketplace monolith: shared catalog, seller onboarding, platform payouts, cross-store carts.
-- Platform custody of buyer funds, operated escrow, or a transaction take rate.
-- Platform-run checkout. The directory never transacts.
-- Exclusivity. Competing directories over the same contracts are a feature of the design, not a threat.
-
----
-
-*The market is not a place we build and fill. It is a property of stores that speak the same language — and the language is small enough to learn in an afternoon.*
+- A centralized marketplace monolith with a shared catalog, seller onboarding pipeline, platform payouts, or cross-store carts.
+- Platform custody of buyer funds, platform-operated escrow, or a mandatory platform transaction take rate.
+- Platform-hosted checkout (the directory never transacts).
+- Untyped metadata escape hatches (`Record<string, unknown>`, `generic` catch-all bags, or opaque `unknown` contract slots).
+- Exclusivity over the Inventory of Everything; competing directories and specialized storefronts over the same public inventories are an explicit goal of the architecture.
