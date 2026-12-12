@@ -5,7 +5,7 @@ Draft, December 11, 2026
 
 ## Abstract
 
-Say you want to clear out a closet. You take pictures and upload your items, give them a note, and then it's as easy as drag & drop to upload. Then, a free default storefront is already showing them to the market. You can prompt your agent or clone the code to customize this site yourself, or naturally, let's say a vintage-sports-coat storefront with better SEO lists your coat too, sells it, and sends 95% to your treasury and 5% to itself, automatically. All you did was upload your things, and specify the terms of sale you'd agree to. 
+Say you want to clear out a closet: you take pictures and then it's as easy as drag & drop to upload, maybe you give the item a note. Then, a free default storefront is already showing them to the market. You can prompt your agent or clone the code to customize this site yourself, or naturally, let's say a vintage-sports-coat storefront with better SEO lists your coat too, sells it, and sends 95% to your treasury and 5% to itself, automatically. All you did was upload your things, and specify the terms of sale you'd agree to. 
 
 That is the shape of everything.market. Your store is yours: the inventory, the checkout, the customer relationships, the treasury, and the code. It runs as a composition on the everything.dev runtime, owned by your account or a multisig Treasury Contract through NEAR Business (`business.near.com`), deployable in minutes by a coding agent, and exportable as plain code whenever you want.
 
