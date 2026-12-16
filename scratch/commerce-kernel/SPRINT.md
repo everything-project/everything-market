@@ -6,8 +6,9 @@ Framework dependencies tracked in `everything-project/everything-dev`:
 - `#1498` (typed clients to another composition's deployed contracts)
 - `#1501` (discovery query by composed capability)
 - `#1232` (wildcard certs for `*.everything.market`)
-- First-class schema artifacts in the registry + `bos` build-time codegen into discriminated unions (`bos types search`, registry-enforced additive-only major-version compatibility, derived JSON Schema output)
-- Registry of Marketplaces discovery metadata (directories and multi-inventory storefronts publishing indexed schemas and curation policy)
+- First-class schema artifacts in the registry + `bos` build-time codegen into discriminated unions (`bos types search`, registry-enforced additive-only major-version compatibility, derived JSON Schema output) — **not yet filed; draft D1** in [everything-dev-tickets](./everything-dev-tickets.md)
+- Registry of Marketplaces discovery metadata (directories and multi-inventory storefronts publishing indexed schemas and curation policy) — **not yet filed; draft D5**, extends #1501
+- Additional drafts: **D2** expose allowlists (fail-closed mounts), **D3** context provenance guarantee, **D4** scheduled-job surface — [everything-dev-tickets](./everything-dev-tickets.md)
 
 | Issue | What | Ready for |
 |---|---|---|
