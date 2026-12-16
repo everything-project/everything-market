@@ -24,6 +24,7 @@ Framework dependencies tracked in `everything-project/everything-dev`:
 | [MVP](./MVP.md) | Scope, assumptions, the six-item demo bar, user stories by actor, P1–P4 sequencing |
 | [DATA](./DATA.md) | ID/cursor conventions (`rev`, canonical JSON hashing), per-plugin table shapes, registry artifact envelope, directory index, SSE envelope |
 | [ARCHITECTURE](./ARCHITECTURE.md) | Composition manifest shape, plugin anatomy, route map, one-direction dependency rule, everything-dev dependency list |
+| [AUTH](./AUTH.md) | Principal model, credential flavors (signed requests, capability sessions, status tokens, wallet signatures), authorization matrix, revocation; server verifies, never signs |
 | [FLOWS](./FLOWS.md) | Sequence diagrams: purchase, escalation, refund, listing, directory sync; SSE topics/auth/resume |
 | [DEPLOY](./DEPLOY.md) | `init -> compose -> typecheck -> publish` pipeline, ownership paths, upgrade/rollback, the 30-minute budget |
 
