@@ -17,6 +17,16 @@ Framework dependencies tracked in `everything-project/everything-dev`:
 | [04-storefront-recipe](./issues/04-storefront-recipe.md) | storefront starter composition with federated UIs (route merging, federated components, swappable remote modules), canonical types, and multisig ownership | triage (depends on 01 through 03) |
 | [05-product-identity](./issues/05-product-identity.md) | `ProductIdentity` trait, content-addressed product keys + descriptor artifacts, `ProductKeyClaim` protocol, `supersededBy` key redirects, brand royalty merge into `PaymentSplit[]` | agent (after schema artifacts + codegen land in everything-dev; composes with 01 and 02) |
 
+## Build-out docs
+
+| Doc | What |
+|---|---|
+| [MVP](./MVP.md) | Scope, assumptions, the six-item demo bar, user stories by actor, P1–P4 sequencing |
+| [DATA](./DATA.md) | ID/cursor conventions (`rev`, canonical JSON hashing), per-plugin table shapes, registry artifact envelope, directory index, SSE envelope |
+| [ARCHITECTURE](./ARCHITECTURE.md) | Composition manifest shape, plugin anatomy, route map, one-direction dependency rule, everything-dev dependency list |
+| [FLOWS](./FLOWS.md) | Sequence diagrams: purchase, escalation, refund, listing, directory sync; SSE topics/auth/resume |
+| [DEPLOY](./DEPLOY.md) | `init -> compose -> typecheck -> publish` pipeline, ownership paths, upgrade/rollback, the 30-minute budget |
+
 ## Decision log
 
 - **First-class schema artifacts (settled, Candidate b).** Item types and shared traits publish to the everything.dev registry as pure, data-only, immutable schema documents, separate from runtime plugins and UI. `bos` compiles composed types into generated TypeScript discriminated unions and Effect Schema runtime validators at build time, while emitting JSON Schema as a derived read-only artifact for polyglot aggregators and MCP tools.
