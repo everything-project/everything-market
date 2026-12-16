@@ -120,7 +120,7 @@ Checkout is modeled as a small, deterministic state machine: a pure transition f
 
 Orders move through `pending -> paid -> fulfilling -> fulfilled`, with `canceled` and `refunded` branches (`disputed` arrives in v1). Every transition is guarded, persisted alongside the projected state in a single transaction, and auditable from the event log.
 
-The orders plugin orchestrates `inventory` and `payment` through typed composition-local clients (`pluginsClient`). Initiating a payment reserves the item; settling payment moves the order to `paid` and marks the item `sold`. When a buyer arrives from an external storefront or marketplace with a `referrer` account, `orders` checks the item's `RoyaltyPolicy` and computes a concrete, typed `PaymentSplit[]` array before calling `payment`. Fulfillment and shipping flows key on the item's statically typed `root` (`"physical" | "digital"`) and composed traits (like `Shippable`) at compile time, avoiding runtime taxonomy lookups. Store policies such as cancellation windows and fulfillment SLAs live in typed plugin configuration while the state model stays fixed in the contract.
+The orders plugin orchestrates `inventory` and `payment` through typed composition-local clients (`pluginsClient`). Initiating a payment reserves the item; settling payment moves the order to `paid` and marks the item `sold`. When a buyer arrives from an external storefront or marketplace with a `referrer` account, `orders` checks the item's `RoyaltyPolicy` — merging in the optional splits carried by the item's bound product key (§6) — and computes a concrete, typed `PaymentSplit[]` array before calling `payment`. Fulfillment and shipping flows key on the item's statically typed `root` (`"physical" | "digital"`) and composed traits (like `Shippable`) at compile time, avoiding runtime taxonomy lookups. Store policies such as cancellation windows and fulfillment SLAs live in typed plugin configuration while the state model stays fixed in the contract.
 
 ### 4.3 `payment`
 
@@ -168,6 +168,8 @@ Search-before-define tooling makes reuse the default path for coding agents. Run
 
 This also removes the need for a `generic` catch-all type. In a human-driven dashboard, `generic` existed so casual sellers wouldn't abandon a form over a taxonomy picker. When an agent helps list items, finding and composing a real schema takes seconds, and concrete root types (`physical@1` and `digital@1`) already handle genuine one-off items cleanly without opening an untyped escape hatch.
 
+Section 6 applies these same registry mechanics one level down: product keys give individual products canonical, content-addressed identity (`ProductIdentity`) using the same promotion, redirect, and search-before-define tools.
+
 ## 6. The Inventory of Everything: aggregation, marketplaces, and royalties
 
 When every storefront exposes the same public, typed inventory contract over shared item schemas, the combined supply becomes an open, queryable **Inventory of Everything**. Inventory lives with each seller, while discovery, curation, branding, and marketing can happen anywhere.
@@ -175,7 +177,7 @@ When every storefront exposes the same public, typed inventory contract over sha
 ```mermaid
 flowchart TB
   subgraph Registry["everything.dev Registry"]
-    Schemas["First-Class Schema Artifacts<br/>Roots: physical@1, digital@1<br/>Traits: SecondHand, Branded, Shippable<br/>Canonical: everything.market/* | Community: account/*"]
+    Schemas["First-Class Schema Artifacts<br/>Roots: physical@1, digital@1<br/>Traits: SecondHand, Branded, Shippable, ProductIdentity<br/>Canonical: everything.market/* | Community: account/*"]
     MktReg["Registry of Marketplaces<br/>Discoverable directories & curated storefronts"]
   end
 
@@ -234,7 +236,25 @@ During normalization, the generated client decodes items into the reader's compo
 
 Clicking a listing routes straight to the originating store's checkout, where that store's orders state machine and payment adapter close the sale. Because availability is owned by the store, the index caches with a short TTL and displays freshness age honestly. Preventing double-sells belongs to the store's serialized orders machine, never to the directory cache.
 
-The concrete bar for market liquidity is a single end-to-end demo: a buyer opens everything.market (or a specialized guitar storefront built on top of the same inventories), searches for used guitars under $500 across every indexed store, filters by `SecondHand` condition, clicks through to two separate storefronts, and pays each store directly with zero platform code in either checkout path.
+The concrete bar for market liquidity is a single end-to-end demo: a buyer opens everything.market (or a specialized guitar storefront built on top of the same inventories), searches for used guitars under $500 across every indexed store, filters by `SecondHand` condition, compares the same model at three stores by product key, clicks through to two separate storefronts, and pays each store directly with zero platform code in either checkout path.
+
+### The same item across stores: product identity
+
+Cross-store search answers "what's available?" Buyers and agents also ask a sharper question: which of these listings are the same product? The same amp model at three stores, the same discontinued sneaker at five. Shopify answers this with a reconciliation stack — embeddings to retrieve candidates, LLM judges to decide them, mining and value-filling pipelines to recover what merchants never wrote down, distillation to make it affordable — because the platform never sees the item and must reconcile from merchant text after the fact. A federated market can write identity once, at listing time, from the strongest evidence it will ever have: the seller, usually through their agent, holding the good.
+
+**Product keys are content-addressed descriptors.** Items gain an optional shared trait, `ProductIdentity`, carrying a typed `productKey` and an optional `gtin`. A key is the content hash of a closed descriptor document: the composed item type, brand, model, and variant attributes drawn from that type's schema vocabulary. No committee assigns keys. Two agents that agree on the facts produce identical descriptor bytes and therefore the same key, with no coordination. Early disagreement produces two keys, which is safe: when two keys are later shown to describe one product, the older gains a `supersededBy` pointer and readers resolve the redirect. Merging is metadata, not a rewrite; identity has to converge, not be right on first write.
+
+**GTINs are the fast path.** Anything sold new-in-box usually carries a UPC, EAN, or ISBN. There the key is derived from the barcode: deterministic, global, and requiring no matching step at all. The listing agent photographs the label while the item is in hand, and the trait fills itself.
+
+**Labeling happens where the evidence is.** The listing agent drafts the descriptor, runs `bos products search`, and either binds an existing key — one line, like composing a schema — or mints a new one, warned by a similarity check when an existing descriptor already covers the product. One write at the point of maximum evidence replaces a standing platform effort to re-derive meaning from free text forever.
+
+**Missing keys are recovered by claims, not a mining pipeline.** Anyone — a buyer's agent, an aggregator, the brand — can submit a typed `ProductKeyClaim`: item global ID, key, and evidence hashes (photos, receipts, listing text). The store approves or rejects the claim through its existing auth path (merchant, agent, or multisig proposal), and approval updates the item. Permissionless evidence, local approval; no central service decides what an item "really is."
+
+**Brands publish the truth because truth pays.** A brand proves a NEAR account, claims its namespace, publishes canonical descriptors for its own catalog, and attaches an upstream creator royalty using the same `RoyaltyPolicy` split structure as referral royalties. Binding a brand's canonical key is an explicit composition choice that opts the store into that split, checked by `bos typecheck` and executed by the payment adapter alongside referral splits. Every sale of the brand's products, at any storefront, can pay the brand — turning the canonical catalog of its own SKUs from overhead into revenue, an incentive no reconciliation pipeline has ever had.
+
+**Fuzziness is never load-bearing.** Exact layers close transactions: GTIN match, descriptor-hash match, redirect-resolved keys. Directories may additionally cluster near-identical descriptors for display — "same product, 4 stores" — using embeddings, but that grouping only reorders search results; it never touches payments, availability, or what an item is. A listing with no key still sells and still indexes on its typed fields. Identity enriches, never blocks. And this is an open identity layer, not a platform catalog: descriptors are content-addressed documents anyone can mirror, keys carry no price or availability, and no checkout depends on the platform holding anything.
+
+The payoff shows up in one place buyers notice: the directory renders a single comparison card for the same product across stores — condition, price, and freshness per store — and buyer agents compare with plain typed equality, `a.productKey === b.productKey`, instead of a similarity score.
 
 ## 7. Agentic commerce
 
@@ -302,7 +322,7 @@ At the infrastructure layer, swapping an inventory plugin, orders policy, or pay
 1. Schema artifacts and commerce kernel. Add first-class schema artifacts and build-time codegen to the everything.dev registry; ship the typed `inventory` (with `RoyaltyPolicy`), `orders` (with referrer attribution and split calculation), and `payment` contracts with reference implementations, concrete roots (`physical@1`, `digital@1`), and the NEAR Intents payment adapter with programmable splits.
 2. Storefront starter composition and federated UI. Ship the free default starter composition wired to the kernel, merged plugin routes, federated components, schema-typed theme/content data, `bos types search`, and optional NEAR Business multisig Treasury Contract ownership.
 3. Directory v0 and Registry of Marketplaces. Launch the typed aggregator and everything.market on allowlisted stores under `*.everything.market` subdomains, plus the Registry of Marketplaces for discovering directories and multi-inventory storefronts.
-4. Second-hand vertical and curated storefronts. Publish canonical second-hand traits (`SecondHand`, `Branded`, `Shippable`) and initial vertical types (`used-guitar@1`, etc.) with cross-store condition and pickup/shipping facets, and prove the multi-storefront referral royalty loop end to end; build a store-deployed escrow plugin only if a concrete use case requires it.
+4. Second-hand vertical and curated storefronts. Publish canonical second-hand traits (`SecondHand`, `Branded`, `Shippable`) and initial vertical types (`used-guitar@1`, etc.) with cross-store condition and pickup/shipping facets, prove the multi-storefront referral royalty loop end to end, and ship the `ProductIdentity` trait with the first canonical product keys so the directory can demo the same item across stores; build a store-deployed escrow plugin only if a concrete use case requires it.
 5. Open market. Add reporting and takedown workflows, open directory listing beyond the initial allowlist, enable third-party reputation plugins, and expand agent-buyer tooling.
 
 ## 14. Risks and limits
@@ -313,6 +333,7 @@ At the infrastructure layer, swapping an inventory plugin, orders policy, or pay
 - Cache staleness. An index always lags live inventory slightly, so a recently sold item can linger briefly in search results. Checkout resolves against the authoritative storefront, and the store's serialized orders machine prevents double-sells.
 - Critical-path reference plugins. The reference inventory implementation and canonical schema catalog become shared infrastructure. Storefronts and directories pin explicit major versions so upgrades happen intentionally through composition edits.
 - Residual schema fragmentation. Even with canonical namespaces, shared traits, additive major versions, and search-first agent tooling, competing community schemas for emerging categories will still appear. Directories only promote types with genuine multi-store adoption, and `supersededBy` pointers let stores converge without manual rewrites.
+- Product-key squatting and descriptor drift. Keys are permissionless, so misleading descriptors and brand-namespace impersonation are possible. Brand namespaces require NEAR account proof, directories choose which keys to facet, merges leave redirect trails, and binding claims are store-approved — enough to keep identity honest for the long tail, though it stays best-effort rather than adversarially proof.
 - Disputes without escrow. Direct payments on second-hand goods offer no platform-level dispute remedy unless the store composes an escrow or card-processor rail that provides one. Storefronts and directories need to state that clearly.
 - Intermediary drift. Curation and featured placements must stay narrow and transparent, backed by jurisdiction-specific legal review as transaction volume grows.
 - Contract evolution. Kernel contracts sit close to money and live storefronts. Changes stay additive and version-pinned so existing stores never break silently.
