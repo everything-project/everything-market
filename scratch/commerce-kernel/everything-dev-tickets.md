@@ -2,6 +2,22 @@
 
 Researched December 2026 against the runtime source and the public issue tracker. The commerce kernel can start on [issues 01–04](./issues/) once D1 lands; everything else here is defense-in-depth or P2+.
 
+## Filed (Dec 16, 2026)
+
+| Draft | Issue |
+|---|---|
+| D1 epic — schema artifacts | [#1644](https://github.com/everything-project/everything-dev/issues/1644) |
+| D1a storage + publish flow | [#1645](https://github.com/everything-project/everything-dev/issues/1645) |
+| D1b version checker + redirects | [#1646](https://github.com/everything-project/everything-dev/issues/1646) |
+| D1c build-time codegen | [#1647](https://github.com/everything-project/everything-dev/issues/1647) |
+| D1d `bos types search` | [#1648](https://github.com/everything-project/everything-dev/issues/1648) |
+| D2 expose allowlists | [#1649](https://github.com/everything-project/everything-dev/issues/1649) |
+| D4 scheduled-job surface | [#1650](https://github.com/everything-project/everything-dev/issues/1650) |
+| D5 marketplace metadata | [#1651](https://github.com/everything-project/everything-dev/issues/1651) |
+| D3 context provenance | [#1652](https://github.com/everything-project/everything-dev/issues/1652) |
+
+(The sub-issues API isn't available to the current token — the epic checklist and child bodies cross-reference each other instead.)
+
 ## Coverage map
 
 | Kernel need | Status in everything-dev | Action |
