@@ -55,6 +55,20 @@ Anonymous checkout is **bounded, not free**: per-item pending-order cap, reserva
 - **Nonce cache** per principal; window equals the signature expiry (minutes); duplicates rejected. At MVP scale the cache is the orders plugin's own persistence — single writer per store, no coordination.
 - **Reservations expire without a scheduler.** Reservations carry an `expiresAt`; expiry is enforced **lazily** — any later dispatch touching the order, or a conflicting reserve on the same item, reclaims expired reservations first. This keeps the MVP consistent with "auto-cancel timers are v1": no scheduled-job dependency anywhere.
 
+## Composition-privacy: what the runtime actually guarantees (verified in source)
+
+Verified against `everything-project/everything-dev` (host + every-plugin packages), December 2026:
+
+**Internal calls are private by construction.** `pluginsClient` siblings are **in-process router invocations** — the host loads all composed plugins into one process via Module Federation, and a sibling's `client` is `createRouterClient(router, …)` invoked directly on the live router object (host/src/services/plugins.ts: "in-process typed client"; every-plugin runtime `createClient`). No socket, no HTTP hop, no network path exists between `orders` and `inventory`. **The fifth flavor — loopback credentials for machine calls — is not needed.**
+
+**But mounts are the opposite of private.** The host mounts **every composed plugin's router publicly** at `/api/rpc/{pluginKey}` (plus OpenAPI at `/api/*` and MCP at `/api/mcp`), behind body-limit, timeout, and a session middleware that resolves the caller into the oRPC context. There is no per-plugin "private" flag at the mount level. **The procedure is the gate**: every write procedure must enforce the matrix above from the session context, and every public read must be deliberate.
+
+Three working rules fall out of this:
+
+1. **Machine calls declare themselves.** Internal calls pass an explicit machine context (`actor: machine`) via the in-process client's context parameter. On the HTTP path, context is constructed by the host from the session — public callers cannot forge a context key. So machine-only procedures (e.g. `inventory.reserve`) gate on a marker the internet cannot set, and logs can distinguish internal invocation from anonymous traffic.
+2. **Public reads are enumerated, not assumed.** `list`, `get`, and the SSE topics are the deliberate public surface of `inventory`; everything else in the union is guarded. An unguarded write is a bug, not a configuration gap.
+3. **Upstream hardening worth requesting (optional, not MVP):** a per-plugin *expose allowlist* in runtime config — declare which procedures are public so an accidentally unguarded write fails closed at the mount. Related hardening check: confirm the host's `buildPluginContext` does not forward client-controlled fields (headers/body) into context keys plugins treat as trusted.
+
 ## Revocation and recovery
 
 - **Agent key leaks:** remove from the registry (owner-signed config write) — effective on the next request; bump the config generation to kill any minted sessions. 
@@ -69,9 +83,10 @@ Anonymous checkout is **bounded, not free**: per-item pending-order cap, reserva
 - Fiat buyer-cancel verification — processor-side, with the fiat adapter (post-MVP).
 - Threshold-governed in-app proposals — post-MVP; the members-as-agents bridge covers team stores for now.
 
-## Open questions (blockers marked)
+## Open questions
 
-1. **(Blocks issue 01 acceptance)** Composition-private mounts: confirm the runtime guarantees `pluginsClient` internal mounts are unreachable from the public internet. If not guaranteed, machine calls need loopback credentials and this spec gains a fifth flavor.
+1. ~~Composition-private mounts~~ **Resolved** — see "Composition-privacy" above: `pluginsClient` is in-process (private by construction); public procedure-level authz is mandatory because all routers mount publicly.
 2. Key-rotation propagation: how quickly does "the principal's current NEAR key" reflect a rotation (RPC caching)? A short verification-cache TTL is the assumed answer; confirm behavior.
 3. Hosting-level rate limits for anonymous checkout: whose knob — the runtime's or the composition's typed plugin config? Assume composition config, verify the runtime enforces it before open listing.
 4. Paid-tier multi-writer persistence (if it ever exists) moves the nonce cache out of single-writer PGlite; note for later, not MVP.
+5. Hardening check on the host: confirm `buildPluginContext` forwards only session-derived fields into the oRPC context (no client-controlled header/body fields under trusted keys). One afternoon of reading + a test.

@@ -86,5 +86,6 @@ Cross-store search (the aggregator's job), payment execution (separate contract)
 - [ ] Storefront `inventory` compiles to a closed discriminated union over its composed schema artifacts with zero `unknown` or `any`
 - [ ] Write-time Effect Schema validation rejects malformed item payloads and invalid `RoyaltyPolicy` basis-point totals
 - [ ] Directory client decodes composed types into narrowed union members and degrades uncomposed types into `CoreOnlyItem` without exposing raw extension fields
+- [ ] Every write procedure enforces the [AUTH](../AUTH.md) matrix from session context; machine-only procedures gate on the in-process `actor: machine` context marker that HTTP callers cannot forge; public reads (`list`, `get`, SSE topics) are explicitly enumerated
 - [ ] Additive minor-version compatibility (`@1.0` item decoded by `@1.1` consumer and vice versa) is proven by test
 - [ ] `bos typecheck` + plugin suite green

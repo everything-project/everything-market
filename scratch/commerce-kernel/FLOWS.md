@@ -122,6 +122,6 @@ Rules: SSE is **read-only projection** — it never carries commands; clients re
 
 ### Open questions (need runtime answers)
 
-- Does the event surface (#928) give per-store SSE fan-out natively (topics + `Last-Event-ID`), or does the storefront ship a thin broadcaster? Either way the envelope and topics here are the contract.
+- ~~Native SSE?~~ **Resolved at the contract level:** oRPC `eventIterator` routes are native SSE with `lastEventId` resume, and the runtime ships a `MemoryPublisher` recipe with `resumeRetentionSeconds` for serverless resume — the envelope and topics here map onto it directly. Remaining: `MemoryPublisher` is in-process per host instance, so multi-replica paid tiers need a shared pub/sub; single-writer-per-store is fine for MVP.
 - Heartbeat/timeout behavior behind the wildcard-cert edge (#1232) — confirm idle timeouts don't kill long-lived streams.
 - Seller dashboard multiplexing: one connection vs per-topic — perf trivial at MVP scale, decide by taste when wiring.

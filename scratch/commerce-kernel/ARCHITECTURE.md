@@ -92,6 +92,8 @@ Third-party UI packs compile against the same generated types — a marketplace 
 
 Schema-typed document per composition: brand colors, font stack, hero copy, store identity. Editable as data (proposable through multisig, no rebuild). Plugin UIs read it through a typed accessor; custom remote modules may ignore it entirely — that's the full-freedom boundary.
 
+**Exposure reality (verified against the runtime source, Dec 2026).** `pluginsClient` calls are in-process router invocations — sibling plugins compose into one host process, so machine-to-machine traffic never touches the network. But the host mounts **every composed plugin's router publicly** at `/api/rpc/{key}` (session middleware resolves callers; procedures receive the resolved context; no mount-level private flag). The mount is public; the procedure is the gate — write procedures enforce the [AUTH](./AUTH.md) matrix from context, machine calls carry an explicit machine context that HTTP callers cannot forge. The host also mounts `/api/mcp` for the composed API, so server-side MCP is free; the WebMCP emission in §7 is the browser-side half.
+
 ## Everything-dev dependencies (tracked in everything-dev)
 
 - #1498 typed clients to another composition's deployed contracts
